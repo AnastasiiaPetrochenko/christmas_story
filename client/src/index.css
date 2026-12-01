@@ -1,0 +1,304 @@
+@import 'tailwindcss';
+@import 'leaflet/dist/leaflet.css';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+
+  /* Deep midnight navy */
+  --color-night-950: #040814;
+  --color-night-900: #070d1f;
+  --color-night-850: #0a1228;
+  --color-night-800: #0e1833;
+  --color-night-700: #16234a;
+  --color-night-600: #22325f;
+  --color-night-500: #34477a;
+
+  /* Warm gold & champagne */
+  --color-gold-200: #f8ecd0;
+  --color-gold-300: #f1dca8;
+  --color-gold-400: #e5c482;
+  --color-gold-500: #d4a957;
+  --color-gold-600: #b48a3c;
+  --color-champagne: #f3e9d9;
+
+  /* Subtle festive accents */
+  --color-berry-400: #e0606c;
+  --color-berry-500: #c8414f;
+  --color-berry-600: #a32d3b;
+  --color-pine-400: #5fae8a;
+  --color-pine-500: #2f7a5f;
+  --color-pine-600: #215a46;
+
+  --color-ink: #ece6da;
+  --color-muted: #9aa4bf;
+
+  --shadow-glow: 0 0 0 1px rgb(229 196 130 / 0.18), 0 10px 40px -12px rgb(229 196 130 / 0.25);
+  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 20px 40px -24px rgb(0 0 0 / 0.8);
+
+  --animate-twinkle: twinkle 3.2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 1; }
+  }
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-night-900 text-ink font-sans;
+    background-image:
+      radial-gradient(1200px 600px at 80% -10%, rgb(52 71 122 / 0.35), transparent 60%),
+      radial-gradient(900px 500px at -10% 20%, rgb(33 90 70 / 0.12), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+  ::selection {
+    background: rgb(229 196 130 / 0.35);
+    color: white;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-gold-400);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-night-600) transparent;
+  }
+}
+
+@layer components {
+  .glass {
+    background: linear-gradient(180deg, rgb(20 32 66 / 0.72), rgb(10 18 40 / 0.78));
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid rgb(229 196 130 / 0.14);
+  }
+  .card {
+    @apply rounded-2xl border border-white/[0.06] bg-night-850/80 shadow-card;
+  }
+  .eyebrow {
+    @apply text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-gold-400;
+  }
+  .gold-text {
+    background: linear-gradient(100deg, #f8ecd0 0%, #e5c482 40%, #d4a957 60%, #f1dca8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .divider-ornament {
+    @apply flex items-center gap-4 text-gold-500/70;
+  }
+  .divider-ornament::before,
+  .divider-ornament::after {
+    content: '';
+    @apply h-px flex-1 bg-gradient-to-r from-transparent via-gold-500/40 to-transparent;
+  }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-night-950/60 px-4 py-2.5 text-ink placeholder:text-muted/60
+      transition focus:border-gold-400/60 focus:bg-night-950/80 focus:outline-none focus:ring-2 focus:ring-gold-400/20;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-ink/90;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, rgb(22 35 74 / 0.6) 25%, rgb(34 50 95 / 0.7) 50%, rgb(22 35 74 / 0.6) 75%);
+    background-size: 200% 100%;
+    @apply animate-shimmer rounded-xl;
+  }
+  .prose-editorial p + p {
+    @apply mt-4;
+  }
+  .prose-editorial p:first-child::first-letter {
+    font-family: var(--font-display);
+    @apply float-left mr-2 mt-1 text-6xl leading-[0.8] text-gold-300;
+  }
+}
+
+/* ───────── Leaflet: dark, gold-accented map chrome ───────── */
+.leaflet-container {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 45%, rgb(30 48 98 / 0.55), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 52% 30%, rgb(229 196 130 / 0.06), transparent 70%),
+    #060c1e;
+  font-family: var(--font-sans);
+}
+/* Soft glow around land masses */
+.leaflet-overlay-pane svg {
+  filter: drop-shadow(0 0 6px rgb(229 196 130 / 0.08));
+}
+.leaflet-control-zoom a {
+  background: rgb(10 18 40 / 0.9) !important;
+  color: var(--color-gold-300) !important;
+  border-color: rgb(229 196 130 / 0.2) !important;
+}
+.leaflet-control-zoom a:hover {
+  background: rgb(22 35 74 / 0.95) !important;
+}
+.leaflet-control-attribution {
+  background: rgb(4 8 20 / 0.6) !important;
+  color: #6b7593 !important;
+  font-size: 10px !important;
+}
+.leaflet-control-attribution a {
+  color: #8f9abb !important;
+}
+.leaflet-tooltip.country-tooltip {
+  background: rgb(10 18 40 / 0.95);
+  border: 1px solid rgb(229 196 130 / 0.3);
+  color: var(--color-ink);
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.8);
+}
+.leaflet-tooltip.country-tooltip::before {
+  display: none;
+}
+.map-marker {
+  position: relative;
+}
+.map-marker .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #fff7e0 0%, #e5c482 55%, #b48a3c 100%);
+  box-shadow: 0 0 12px 4px rgb(229 196 130 / 0.55);
+}
+.map-marker .pulse {
+  position: absolute;
+  inset: -9px;
+  border-radius: 9999px;
+  border: 1px solid rgb(229 196 130 / 0.6);
+  animation: marker-pulse 2.6s ease-out infinite;
+}
+@keyframes marker-pulse {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ───────── Atmosphere ───────── */
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(40px);
+  animation: aurora-drift ease-in-out infinite alternate;
+}
+@keyframes aurora-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.15); }
+  100% { transform: translate3d(-4vw, 8vh, 0) scale(0.95); }
+}
+
+/* Globe tooltips (globe.gl renders them in .float-tooltip-kap) */
+.float-tooltip-kap {
+  background: transparent !important;
+  padding: 0 !important;
+}
+.globe-tip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgb(10 18 40 / 0.95);
+  border: 1px solid rgb(229 196 130 / 0.35);
+  box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.8);
+  font-family: var(--font-sans);
+  white-space: nowrap;
+}
+.globe-tip b {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 500;
+  color: #f3e9d9;
+}
+.globe-tip span {
+  font-size: 11px;
+  color: #9aa4bf;
+}
+
+/* Animated gold border for featured elements */
+.border-glow {
+  position: relative;
+}
+.border-glow::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--angle, 0deg), transparent 0deg, rgba(229, 196, 130, 0.9) 60deg, transparent 140deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: border-spin 5s linear infinite;
+  pointer-events: none;
+}
+@property --angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes border-spin {
+  to { --angle: 360deg; }
+}
+
+/* ───────── Garland lights ───────── */
+.garland-bulb {
+  width: 7px;
+  height: 9px;
+  margin-left: -3.5px;
+  border-radius: 50% 50% 45% 45%;
+  animation: bulb-twinkle 3s ease-in-out infinite;
+}
+.garland-bulb::before {
+  /* little socket */
+  content: '';
+  position: absolute;
+  left: 1.5px;
+  top: -3px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: #8c7442;
+}
+@keyframes bulb-twinkle {
+  0%, 100% { opacity: 1; filter: brightness(1.1); }
+  45% { opacity: 0.35; filter: brightness(0.6); }
+  55% { opacity: 0.4; }
+}
+
+/* Logo star twinkle */
+.logo-star {
+  transform-origin: 24px 8px;
+  animation: logo-star 4s ease-in-out infinite;
+}
+@keyframes logo-star {
+  0%, 100% { opacity: 1; transform: scale(1) rotate(0deg); filter: drop-shadow(0 0 3px rgba(248, 236, 208, 0.9)); }
+  50% { opacity: 0.75; transform: scale(0.82) rotate(18deg); filter: drop-shadow(0 0 0 rgba(248, 236, 208, 0)); }
+}

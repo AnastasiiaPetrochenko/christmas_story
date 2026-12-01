@@ -1,0 +1,513 @@
+// Christmas Around the World — relational schema
+//
+// Two clearly separated domains:
+//   1. Curated cultural content: Country, Tradition, Dish, Recipe (+ ingredients/steps),
+//      Greeting, CountryFact. Editorially maintained, seeded.
+//   2. User-generated content: User, Post, PostImage, Comment, Like, UserFavorite.
+//      Posts reference a Country and a Category but never mutate curated data.
+//
+// A Recipe belongs to exactly one owner: a curated Dish OR a community Post
+// (enforced by a CHECK constraint in the migration), so the recipe explorer
+// can browse both through a single normalized table.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Continent {
+  AFRICA
+  ASIA
+  EUROPE
+  NORTH_AMERICA
+  SOUTH_AMERICA
+  OCEANIA
+}
+
+enum TraditionKind {
+  CUSTOM
+  DECORATION
+  CELEBRATION
+  FOLKLORE
+  MUSIC
+}
+
+/// How widely documented a curated tradition is.
+enum Prevalence {
+  NATIONAL
+  REGIONAL
+  MODERN
+}
+
+enum DishCourse {
+  MAIN
+  SIDE
+  SOUP
+  DESSERT
+  BAKED
+  DRINK
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+// ───────────────────────────── Users ─────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  avatarUrl    String?
+  bio          String?  @db.VarChar(280)
+  city         String?  @db.VarChar(80)
+  role         Role     @default(USER)
+  countryId    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  country          Country?       @relation(fields: [countryId], references: [id], onDelete: SetNull)
+  posts            Post[]
+  comments         Comment[]
+  likes            Like[]
+  favorites        UserFavorite[]
+  adventOpens      AdventOpen[]
+  santaGroupsOwned SantaGroup[]
+  santaMemberships SantaMember[]
+  gameSessions     GameSession[]
+
+  @@index([countryId])
+}
+
+// ─────────────────────── Curated cultural content ───────────────────────
+
+model Country {
+  id                  String    @id @default(cuid())
+  slug                String    @unique
+  name                String
+  iso2                String    @unique @db.Char(2)
+  iso3                String    @unique @db.Char(3)
+  continent           Continent
+  latitude            Float
+  longitude           Float
+  /// True when the country has a curated editorial profile.
+  hasProfile          Boolean   @default(false)
+  tagline             String?
+  summary             String?
+  celebrationDates    String?
+  celebrationOverview String?
+  decorationsOverview String?
+  coverImageUrl       String?
+  coverImageCredit    String?
+  coverImageAlt       String?
+  /// Localized overrides, e.g. { "uk": { "title": "…" } }. Missing fields fall back to English.
+  translations        Json?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  traditions Tradition[]
+  dishes     Dish[]
+  greetings  Greeting[]
+  facts      CountryFact[]
+  posts      Post[]
+  users      User[]
+  favorites  UserFavorite[]
+
+  @@index([continent])
+  @@index([hasProfile])
+  @@index([name])
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "Country_name_trgm_idx", type: Gin)
+}
+
+model Tradition {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  countryId    String
+  title        String
+  localName    String?
+  kind         TraditionKind
+  prevalence   Prevalence
+  summary      String
+  description  String
+  imageUrl     String?
+  imageCredit  String?
+  imageAlt     String?
+  position     Int           @default(0)
+  translations Json?
+
+  country   Country    @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  adventDay AdventDay?
+
+  @@index([countryId, position])
+  @@index([kind])
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "Tradition_title_trgm_idx", type: Gin)
+}
+
+model Dish {
+  id           String     @id @default(cuid())
+  slug         String     @unique
+  countryId    String
+  name         String
+  localName    String?
+  course       DishCourse
+  description  String
+  story        String
+  imageUrl     String?
+  imageCredit  String?
+  imageAlt     String?
+  featured     Boolean    @default(false)
+  position     Int        @default(0)
+  translations Json?
+
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+  recipe  Recipe?
+
+  @@index([countryId, position])
+  @@index([course])
+  @@index([featured])
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "Dish_name_trgm_idx", type: Gin)
+}
+
+model Recipe {
+  id           String     @id @default(cuid())
+  /// Exactly one of dishId / postId is set (CHECK constraint in migration).
+  dishId       String?    @unique
+  postId       String?    @unique
+  servings     Int
+  prepMinutes  Int
+  cookMinutes  Int
+  difficulty   Difficulty
+  tips         String?
+  translations Json?
+  createdAt    DateTime   @default(now())
+
+  dish        Dish?              @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  post        Post?              @relation(fields: [postId], references: [id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+  steps       RecipeStep[]
+
+  @@index([difficulty])
+}
+
+model RecipeIngredient {
+  id           String @id @default(cuid())
+  recipeId     String
+  position     Int
+  quantity     String @db.VarChar(60)
+  item         String @db.VarChar(200)
+  translations Json?
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@unique([recipeId, position])
+}
+
+model RecipeStep {
+  id           String @id @default(cuid())
+  recipeId     String
+  position     Int
+  instruction  String
+  translations Json?
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@unique([recipeId, position])
+}
+
+model Greeting {
+  id              String  @id @default(cuid())
+  countryId       String
+  language        String
+  phrase          String
+  transliteration String?
+  translation     String
+  position        Int     @default(0)
+  translations    Json?
+
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@index([countryId, position])
+}
+
+model CountryFact {
+  id           String @id @default(cuid())
+  countryId    String
+  text         String
+  position     Int    @default(0)
+  translations Json?
+
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@index([countryId, position])
+}
+
+// ─────────────────────── User-generated content ───────────────────────
+
+model Category {
+  id          String @id @default(cuid())
+  slug        String @unique
+  name        String
+  description String
+  position    Int    @default(0)
+
+  posts Post[]
+}
+
+model Post {
+  id         String   @id @default(cuid())
+  authorId   String
+  countryId  String
+  categoryId String
+  title      String   @db.VarChar(140)
+  body       String
+  city       String?  @db.VarChar(80)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  author   User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  country  Country     @relation(fields: [countryId], references: [id], onDelete: Restrict)
+  category Category    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images   PostImage[]
+  comments Comment[]
+  likes    Like[]
+  recipe   Recipe?
+
+  @@index([createdAt(sort: Desc)])
+  @@index([countryId, createdAt(sort: Desc)])
+  @@index([categoryId, createdAt(sort: Desc)])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@index([title(ops: raw("gin_trgm_ops"))], map: "Post_title_trgm_idx", type: Gin)
+}
+
+model PostImage {
+  id       String  @id @default(cuid())
+  postId   String
+  url      String
+  alt      String?
+  credit   String?
+  position Int     @default(0)
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, position])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  authorId  String
+  body      String   @db.VarChar(1000)
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+}
+
+model Like {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([postId])
+  @@index([createdAt(sort: Desc)])
+}
+
+/// A user's saved ("favorite") countries.
+model UserFavorite {
+  userId    String
+  countryId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@id([userId, countryId])
+  @@index([countryId])
+}
+
+// ─────────────────────────── Advent calendar ───────────────────────────
+
+/// Curated schedule: which tradition is behind each of the 24 doors (repeats every year).
+model AdventDay {
+  day         Int    @id
+  traditionId String @unique
+
+  tradition Tradition @relation(fields: [traditionId], references: [id], onDelete: Cascade)
+}
+
+/// A door a user has opened in a given season (year of the December it belongs to).
+model AdventOpen {
+  userId   String
+  year     Int
+  day      Int
+  openedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, year, day])
+}
+
+// ─────────────────────────── Secret Santa ───────────────────────────
+
+enum SantaStatus {
+  OPEN
+  DRAWN
+}
+
+/// A gift-exchange group. Members join with the invite code; the owner runs the draw.
+model SantaGroup {
+  id           String      @id @default(cuid())
+  name         String      @db.VarChar(80)
+  description  String?     @db.VarChar(500)
+  inviteCode   String      @unique @db.VarChar(16)
+  budgetAmount Int?
+  currency     String?     @db.Char(3)
+  exchangeDate DateTime?   @db.Date
+  status       SantaStatus @default(OPEN)
+  drawnAt      DateTime?
+  ownerId      String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  owner      User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members    SantaMember[]
+  exclusions SantaExclusion[]
+  messages   SantaMessage[]
+
+  @@index([ownerId])
+}
+
+model SantaMember {
+  id          String   @id @default(cuid())
+  groupId     String
+  userId      String
+  /// Who this member gives a gift to. Only ever revealed to this member.
+  recipientId String?  @unique
+  giftSent    Boolean  @default(false)
+  joinedAt    DateTime @default(now())
+
+  group            SantaGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipient        SantaMember?     @relation("SantaAssignment", fields: [recipientId], references: [id], onDelete: SetNull)
+  santa            SantaMember?     @relation("SantaAssignment")
+  wishes           SantaWish[]
+  exclusionsA      SantaExclusion[] @relation("ExclusionA")
+  exclusionsB      SantaExclusion[] @relation("ExclusionB")
+  sentMessages     SantaMessage[]   @relation("MessageFrom")
+  receivedMessages SantaMessage[]   @relation("MessageTo")
+
+  @@unique([groupId, userId])
+  @@index([userId])
+}
+
+model SantaWish {
+  id       String  @id @default(cuid())
+  memberId String
+  position Int
+  title    String  @db.VarChar(120)
+  url      String? @db.VarChar(500)
+  note     String? @db.VarChar(300)
+
+  member SantaMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, position])
+}
+
+/// A pair of members who must not be assigned to each other (in either direction).
+model SantaExclusion {
+  id        String @id @default(cuid())
+  groupId   String
+  memberAId String
+  memberBId String
+
+  group   SantaGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  memberA SantaMember @relation("ExclusionA", fields: [memberAId], references: [id], onDelete: Cascade)
+  memberB SantaMember @relation("ExclusionB", fields: [memberBId], references: [id], onDelete: Cascade)
+
+  @@unique([memberAId, memberBId])
+  @@index([groupId])
+}
+
+/// Anonymous giver ↔ recipient chat. The recipient never learns the giver's identity.
+model SantaMessage {
+  id           String   @id @default(cuid())
+  groupId      String
+  fromMemberId String
+  toMemberId   String
+  body         String   @db.VarChar(1000)
+  createdAt    DateTime @default(now())
+
+  group      SantaGroup  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  fromMember SantaMember @relation("MessageFrom", fields: [fromMemberId], references: [id], onDelete: Cascade)
+  toMember   SantaMember @relation("MessageTo", fields: [toMemberId], references: [id], onDelete: Cascade)
+
+  @@index([fromMemberId, toMemberId, createdAt])
+}
+
+// ─────────────────────────── "Guess where" game ───────────────────────────
+
+/**
+ * One play-through of the "Guess where this Christmas is" game. The answer key
+ * lives only here (never sent to the client before answering), so scores are
+ * server-verified and the leaderboard can be trusted. Guests play with
+ * userId = null and may claim the session after logging in.
+ */
+model GameSession {
+  id           String    @id @default(cuid())
+  userId       String?
+  /// Set for daily-challenge attempts (one per player per day).
+  challengeId  String?
+  /// Anonymous player id (random, kept in the browser) for guest daily attempts.
+  guestId      String?   @db.VarChar(40)
+  /// [{ kind: 'tradition' | 'dish', refId, answer: countrySlug, options: countrySlug[] }]
+  questions    Json
+  /// [{ index, choice, correct, points }]
+  answers      Json      @default("[]")
+  score        Int       @default(0)
+  correctCount Int       @default(0)
+  streak       Int       @default(0)
+  bestStreak   Int       @default(0)
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+
+  user      User?           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challenge DailyChallenge? @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+
+  @@unique([challengeId, userId])
+  @@unique([challengeId, guestId])
+  @@index([finishedAt, score])
+  @@index([userId])
+  @@index([guestId])
+}
+
+/// The same five photos for everyone on a given date (like Wordle).
+model DailyChallenge {
+  id        String   @id @default(cuid())
+  date      DateTime @unique @db.Date
+  number    Int      @unique
+  /// Same shape as GameSession.questions; frozen on first request so content edits don't change past puzzles.
+  questions Json
+  createdAt DateTime @default(now())
+
+  sessions GameSession[]
+}
